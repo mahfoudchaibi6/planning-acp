@@ -34,12 +34,15 @@ window.PLANNING_CONFIG = {
 
   // --- Temps partiels fixes, préremplis chaque semaine -----------------
   // jour : 1 = lundi … 5 = vendredi ; creneau : "J" (journée), "M" (matin), "AM" (après-midi)
+  // statut (facultatif) : "TP" par défaut, ou "ADMIN" / "FORMATION" pour une activité fixe.
   // (MPE a un jour variable : elle le saisit chaque semaine.)
   tempsPartiels: [
     { medecin: "KL", jour: 3, creneau: "J" },
     { medecin: "DD", jour: 3, creneau: "J" },
     { medecin: "SB", jour: 5, creneau: "J" },
-    { medecin: "PV", jour: 4, creneau: "AM" }   // jeudi après-midi
+    { medecin: "PV", jour: 4, creneau: "AM" },  // jeudi après-midi
+    // Activités fixes (statut précisé) : présent dans le service mais ½ part ce jour-là
+    { medecin: "MC", jour: 1, creneau: "M", statut: "ADMIN" }  // lundi : ½ journée administrative
   ],
 
   // --- Règle « Nb répart. » (valeurs de départ) --------------------------

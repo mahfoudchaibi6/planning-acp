@@ -179,7 +179,7 @@ function renderSauvegardes() {
 
 // ------------------------------------------------------------------ valeurs effectives
 function defaultFor(d, med, slot) {
-  for (const tp of CFG.tempsPartiels || []) if (tp.medecin === med && tp.jour === dow(d) && (tp.creneau === "J" || tp.creneau === slot)) return "TP";
+  for (const tp of CFG.tempsPartiels || []) if (tp.medecin === med && tp.jour === dow(d) && (tp.creneau === "J" || tp.creneau === slot)) return tp.statut || "TP";
   return "";
 }
 function eff(wk, d, med, slot) {
@@ -338,8 +338,8 @@ function renderGrille() {
     h += `<tr class="${date === tIso ? "today" : ""}"><td class="jour"><div class="dname">${JOURS[i].toUpperCase()}</div><div class="ddate">${frDate(d)}</div></td>
       <td class="val frais" data-l="Frais médical" data-date="${date}">${cellItems(d, ["FRAIS"])}</td>
       <td class="val" data-l="MW"><span class="v">${mw}</span></td>
-      <td class="val gris" data-l="Absents">${cellItems(d, ["ABS", "CONGRES", "FORMATION", "ADMIN"])}</td>
-      <td class="val gris" data-l="Temps partiel">${cellItems(d, ["TP"])}</td>
+      <td class="val gris" data-l="Absents">${cellItems(d, ["ABS", "CONGRES"])}</td>
+      <td class="val gris" data-l="TP / admin.">${cellItems(d, ["TP", "FORMATION", "ADMIN"])}</td>
       <td class="val" data-l="Télétravail">${cellItems(d, ["TLT"])}</td>
       <td class="val" data-l="RCP"><span class="v">${rc}</span></td>
       <td data-l="Répartir à"><div class="nbbox">${state.meds.map(m => { const [a, b] = detail[m]; return `<span class="${a && b ? "full" : a || b ? "half" : ""}">${esc(m)}</span>`; }).join("")}</div></td>
