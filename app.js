@@ -187,6 +187,9 @@ function eff(wk, d, med, slot) {
   if (s === "PRESENT") return "";
   return s || defaultFor(d, med, slot);
 }
+// Activité fixe (temps partiel, administratif, formation) qui se cumule avec le frais médical :
+// un médecin de frais un jour où il a une activité fixe garde l'effet de cette activité sur la répartition.
+const fixeSousFrais = (wk, d, m, s) => eff(wk, d, m, s) === "FRAIS" ? defaultFor(d, m, s) : "";
 const rcpPossible = d => (CFG.rcpJours || [1]).includes(dow(d));
 function rcpDefault(id, med) { const r = CFG.rcpRoulement || []; return r.length ? r[parseWeekId(id).week % r.length] === med : false; }
 function rcp(id, d, med) {
@@ -248,9 +251,13 @@ function nbRepart(id, d) {
     // Le jour même : temps partiel, absence d'1 jour, demi-journée de formation ou d'administratif
     // → pas de répartition sur le créneau (½ par demi-journée). Le dernier jour d'une absence plus longue ne compte pas.
     const courte = blocAbsence(d, m) === 1;
-    const on = SLOTS.map(s => { const st = effAt(d, m, s); if (!st) return true; if (ABSENT.includes(st)) return !courte; return !state.regle[st]; });
+    const on = SLOTS.map(s => {
+      const st = effAt(d, m, s); if (!st) return true; if (ABSENT.includes(st)) return !courte;
+      const fixe = fixeSousFrais(W(widOf(d)), d, m, s);
+      return !state.regle[st] && !(fixe && state.regle[fixe]);
+    });
     detail[m] = on; n += on.filter(Boolean).length * 0.5;
-    const off = SLOTS.filter((s, k) => !on[k]).map(s => effAt(d, m, s));
+    const off = SLOTS.filter((s, k) => !on[k]).map(s => { const st = effAt(d, m, s); return fixeSousFrais(W(widOf(d)), d, m, s) || st; });
     const noms = { ABS: "absent", CONGRES: "congrès", TP: "temps partiel", FORMATION: "formation", ADMIN: "administratif", TLT: "télétravail", FRAIS: "frais médical" };
     const quoi = [...new Set(off.map(st => noms[st] || st))].join(" + ");
     const j = `${JC[dow(d) - 1].toLowerCase()} ${frCourt(d)}`;
@@ -309,7 +316,8 @@ const chip = (txt, st, q) => `<span class="chip st-${st}">${esc(txt)}${q ? ` <sp
 function chipsFor(d, statuts, id = state.wid) {
   const items = [];
   for (const m of state.meds) {
-    const st = SLOTS.map(s => eff(W(id), d, m, s)); const hit = st.map(x => statuts.includes(x));
+    const st = SLOTS.map(s => { const e = eff(W(id), d, m, s), f = fixeSousFrais(W(id), d, m, s); return f && statuts.includes(f) ? f : e; });
+    const hit = st.map(x => statuts.includes(x));
     if (!hit[0] && !hit[1]) continue;
     const q = [];
     if (hit[0] && !hit[1]) q.push("mat."); if (!hit[0] && hit[1]) q.push("ap.-m.");
