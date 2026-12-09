@@ -216,13 +216,19 @@ function fenetreLecture(d) { const d1 = jourOuvreSuivant(d, 1), d2 = jourOuvreSu
 function jourOuvrePrecedent(d) { let x = d; do { x = addDays(x, -1); } while (dow(x) > 5 || ferie(x)); return x; }
 const jourAbsent = (x, m) => SLOTS.some(s => ABSENT.includes(effAt(x, m, s)));
 const JOURS_VACANCES = CFG.joursVacances || 3; // absence d'au moins N jours ouvrés d'affilée = vacances
-// Une absence se prolonge seulement sur des jours qui se suivent dans la semaine :
-// un week-end ou un jour férié coupe le bloc (vendredi absent + lundi absent = 2 absences séparées).
+// Jours de présence propres à chaque médecin : jour ouvré, pas absent, pas en temps partiel toute la journée.
+const jourOuvre = x => dow(x) <= 5 && !ferie(x);
+const tpJournee = (x, m) => SLOTS.every(s => effAt(x, m, s) === "TP");
+const presente = (x, m) => jourOuvre(x) && !jourAbsent(x, m) && !tpJournee(x, m);
+// Une absence se prolonge sur les jours qui se suivent dans la semaine ; un jour de temps partiel
+// au milieu ne la coupe pas (lundi, mardi absents + mercredi TP + jeudi absent = 3 jours d'absence).
+// Un week-end ou un jour férié coupe le bloc (vendredi absent + lundi absent = 2 absences séparées).
 function voisinAbsent(x, m, sens) {
-  const y = addDays(x, sens);
-  return dow(y) <= 5 && !ferie(y) && jourAbsent(y, m) ? y : null;
+  let y = addDays(x, sens);
+  while (jourOuvre(y) && tpJournee(y, m) && !jourAbsent(y, m)) y = addDays(y, sens);
+  return jourOuvre(y) && jourAbsent(y, m) ? y : null;
 }
-// Longueur (en jours, plafonnée) du bloc d'absence qui contient le jour x ; 0 si présent.
+// Nombre de jours d'absence (plafonné) du bloc qui contient le jour x ; 0 si présent.
 function blocAbsence(x, m) {
   if (!jourAbsent(x, m)) return 0;
   let n = 1, a = x, b = x;
@@ -232,21 +238,37 @@ function blocAbsence(x, m) {
 }
 function bornesAbsence(x, m) {
   let deb = x, fin = x, y;
-  for (let k = 0; k < 10 && (y = voisinAbsent(deb, m, -1)); k++) deb = y;
-  for (let k = 0; k < 10 && (y = voisinAbsent(fin, m, 1)); k++) fin = y;
+  for (let k = 0; k < 15 && (y = voisinAbsent(deb, m, -1)); k++) deb = y;
+  for (let k = 0; k < 15 && (y = voisinAbsent(fin, m, 1)); k++) fin = y;
   return { deb, fin };
+}
+// Les n prochains jours de présence du médecin après le jour d.
+function prochainsJoursPresents(d, m, n) {
+  const res = []; let x = d;
+  for (let k = 0; k < 60 && res.length < n; k++) { x = addDays(x, 1); if (presente(x, m)) res.push(x); }
+  while (res.length < n) res.push(addDays(x, 1));
+  return res;
 }
 function nbRepart(id, d) {
   const { d1, d2 } = fenetreLecture(d);
   let n = 0; const detail = {}, raison = {};
   for (const m of state.meds) {
-    // Absence de 2 jours ou plus qui commence (ou continue) le lendemain, ou vacances qui commencent le surlendemain
-    const l1 = blocAbsence(d1, m), l2 = blocAbsence(d2, m);
-    const cible = l1 >= 2 ? d1 : l2 >= JOURS_VACANCES ? d2 : null;
+    // On compte en jours de présence du médecin (temps partiel, week-end, férié, absence isolée sautés) :
+    // - vacances (≥ 3 jours) avant son 2e prochain jour de présence → pas de cas ;
+    // - absence de 2 jours avant son prochain jour de présence → pas de cas.
+    const [p1, p2] = prochainsJoursPresents(d, m, 2);
+    let cible = null;
+    for (let x = addDays(d, 1); x < p2 && !cible; x = addDays(x, 1)) {
+      if (!jourOuvre(x) || !jourAbsent(x, m)) continue;
+      const l = blocAbsence(x, m);
+      if (l >= JOURS_VACANCES || (l >= 2 && x < p1)) cible = x;
+    }
     if (cible) {
       const { deb, fin } = bornesAbsence(cible, m);
       const congres = SLOTS.some(s => effAt(cible, m, s) === "CONGRES");
-      detail[m] = [false, false]; raison[m] = `${congres ? "congrès" : "absent"} du ${frCourt(deb)} au ${frCourt(fin)}`; continue;
+      const absAuj = jourAbsent(d, m) && blocAbsence(d, m) === 1;
+      detail[m] = [false, false];
+      raison[m] = `${absAuj ? `absent ${JC[dow(d) - 1].toLowerCase()} ${frCourt(d)}, puis ` : ""}${congres ? "congrès" : "absent"} du ${frCourt(deb)} au ${frCourt(fin)}`; continue;
     }
     // Le jour même : temps partiel, absence d'1 jour, demi-journée de formation ou d'administratif
     // → pas de répartition sur le créneau (½ par demi-journée). Le dernier jour d'une absence plus longue ne compte pas.
